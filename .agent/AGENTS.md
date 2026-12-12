@@ -23,3 +23,9 @@ When `.codegraph/` exists at the repository root, use CodeGraph before grep/find
 - Standard workflows:
   - Ideation, business discovery, and locking specs: `.agents/skills/ba-planner/SKILL.md` (writes locked specs to `.agent/specs/`).
   - Autonomous technical delivery: `.agents/skills/feature-flow/SKILL.md` (consumes a locked spec from `.agent/specs/` or a direct feature request).
+
+## Git Branching & Independent Verification Policy
+
+- **Branching (1 function/spec = 1 branch):** Never code new features or fixes directly on `dev` or `main`. Before editing code, create a dedicated branch from `dev` using `feat/<slug>`, `fix/<slug>`, or `chore/<slug>`. Keep commits scoped to that branch and wait for user approval before merging into `dev` or pushing.
+- **Keep automated tests:** Never delete automated tests under `src/test/`; keep and commit them alongside production code. Only remove temporary scratch scripts or debug artifacts (for example under `.agent/tmp/`).
+- **Mandatory independent `pro` Verifier:** Every completed feature/fix must be verified by a separate read-only `Verify` subagent (`Model="pro"`) — separate from the agent that wrote the code — checking `git diff` against spec Acceptance Criteria and `.agent/AGENTS.md`, checking test coverage (happy path + edge cases + `400/403/404` error paths), and running `mvn` tests to confirm 0 failures/errors.
