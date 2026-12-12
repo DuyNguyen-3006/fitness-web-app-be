@@ -2,6 +2,7 @@ package com.fitness.activity_service.controller;
 
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
+import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
 import com.fitness.common.api.ApiResponse;
 import jakarta.validation.Valid;
@@ -52,5 +53,26 @@ public class ActivityController {
             return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
         }
         return ResponseEntity.ok(activityService.getActivityById(activityId, userId.trim()));
+    }
+
+    @PutMapping("/{activityId}")
+    public ResponseEntity<ApiResponse<ActivityResponse>> updateActivity(
+            @PathVariable("activityId") String activityId,
+            @Valid @RequestBody ActivityUpdateRequest request,
+            @RequestHeader("X-User-ID") String userId) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
+        }
+        return ResponseEntity.ok(activityService.updateActivity(activityId, userId.trim(), request));
+    }
+
+    @DeleteMapping("/{activityId}")
+    public ResponseEntity<ApiResponse<Void>> deleteActivity(
+            @PathVariable("activityId") String activityId,
+            @RequestHeader("X-User-ID") String userId) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
+        }
+        return ResponseEntity.ok(activityService.deleteActivity(activityId, userId.trim()));
     }
 }

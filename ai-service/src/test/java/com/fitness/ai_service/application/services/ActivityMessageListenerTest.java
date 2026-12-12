@@ -1,5 +1,6 @@
 package com.fitness.ai_service.application.services;
 
+import com.fitness.ai_service.application.dto.ActivityDeletedEvent;
 import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.application.mapper.RecommendationMapper;
 import com.fitness.ai_service.domain.models.Activity;
@@ -89,5 +90,33 @@ class ActivityMessageListenerTest {
                 .processActivity(new Activity()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Mongo unavailable");
+    }
+
+    @Test
+    void deletesRecommendationsWhenValidActivityDeletedEventReceived(CapturedOutput output) {
+        ActivityAiService aiService = mock(ActivityAiService.class);
+        RecommendationRepository repository = mock(RecommendationRepository.class);
+        when(repository.deleteByActivityId("activity-1")).thenReturn(2L);
+
+        new ActivityMessageListener(aiService, Mappers.getMapper(RecommendationMapper.class), repository)
+                .processActivityDeleted(new ActivityDeletedEvent("activity-1", "user-1"));
+
+        verify(repository).deleteByActivityId("activity-1");
+        assertThat(output).contains("Deleted 2 recommendation(s) for deleted activity activity-1");
+    }
+
+    @Test
+    void ignoresNullOrBlankActivityDeletedEventWithoutCallingRepository(CapturedOutput output) {
+        ActivityAiService aiService = mock(ActivityAiService.class);
+        RecommendationRepository repository = mock(RecommendationRepository.class);
+        ActivityMessageListener listener = new ActivityMessageListener(
+                aiService, Mappers.getMapper(RecommendationMapper.class), repository);
+
+        listener.processActivityDeleted(null);
+        listener.processActivityDeleted(new ActivityDeletedEvent(null, "user-1"));
+        listener.processActivityDeleted(new ActivityDeletedEvent("   ", "user-1"));
+
+        verifyNoInteractions(repository);
+        assertThat(output).contains("Ignoring activity deleted event with missing activityId");
     }
 }

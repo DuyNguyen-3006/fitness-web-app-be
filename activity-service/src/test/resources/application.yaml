@@ -25,3 +25,8 @@ rabbitmq:
     name: activity-test-queue
   routing:
     key: activity.test
+  deleted:
+    queue:
+      name: activity-deleted-test-queue
+    routing:
+      key: activity.deleted.test

@@ -21,6 +21,9 @@ eureka:
 rabbitmq:
   queue:
     name: activity-queue
+  deleted:
+    queue:
+      name: activity-deleted-test-queue
 
 gemini:
   api:

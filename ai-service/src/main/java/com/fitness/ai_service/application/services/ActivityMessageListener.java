@@ -1,5 +1,6 @@
 package com.fitness.ai_service.application.services;
 
+import com.fitness.ai_service.application.dto.ActivityDeletedEvent;
 import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.application.mapper.RecommendationMapper;
 import com.fitness.ai_service.domain.models.Activity;
@@ -36,6 +37,16 @@ public class ActivityMessageListener {
         log.info("Saved recommendation {} for activity {}", saved.getId(), activity.getId());
         log.info("Generated recommendation (totalTokenCount={}): {}",
                 result.data().totalTokenCount(), result.data().recommendation());
+    }
+
+    @RabbitListener(queues = "${rabbitmq.deleted.queue.name:activity-deleted-queue}")
+    public void processActivityDeleted(ActivityDeletedEvent event) {
+        if (event == null || event.activityId() == null || event.activityId().isBlank()) {
+            log.warn("Ignoring activity deleted event with missing activityId");
+            return;
+        }
+        long deletedCount = recommendationRepository.deleteByActivityId(event.activityId());
+        log.info("Deleted {} recommendation(s) for deleted activity {}", deletedCount, event.activityId());
     }
 
 }

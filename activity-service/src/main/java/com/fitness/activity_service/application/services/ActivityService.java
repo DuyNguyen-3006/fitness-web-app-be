@@ -1,7 +1,9 @@
 package com.fitness.activity_service.application.services;
 
+import com.fitness.activity_service.application.dto.activity.ActivityDeletedEvent;
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
+import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
@@ -10,13 +12,16 @@ import com.fitness.activity_service.domain.models.Activity;
 import com.fitness.activity_service.infrastructure.repositories.ActivityRepository;
 import com.fitness.common.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class ActivityService implements ActivityInterface {
     private final ActivityRepository activityRepository;
@@ -28,6 +33,8 @@ public class ActivityService implements ActivityInterface {
     private  String exchange;
     @Value("${rabbitmq.routing.key}")
     private String routingKey;
+    @Value("${rabbitmq.deleted.routing.key:activity.deleted}")
+    private String deletedRoutingKey;
 
     @Override
     public ApiResponse<ActivityResponse> trackActivity(ActivityRequest request) {
@@ -69,5 +76,37 @@ public class ActivityService implements ActivityInterface {
             throw new ActivityAccessDeniedException();
         }
         return ApiResponse.success("Activity found", activityMapper.toResponse(activity));
+    }
+
+    @Override
+    public ApiResponse<ActivityResponse> updateActivity(String activityId, String userId, ActivityUpdateRequest request) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(ActivityNotFoundException::new);
+        if (userId == null || userId.isBlank() || !userId.equals(activity.getUserId())) {
+            throw new ActivityAccessDeniedException();
+        }
+        activityMapper.updateEntityFromRequest(request, activity);
+        activity.setUpdatedAt(LocalDateTime.now());
+        Activity saved = activityRepository.save(activity);
+        return ApiResponse.success("Activity updated successfully", activityMapper.toResponse(saved));
+    }
+
+    @Override
+    public ApiResponse<Void> deleteActivity(String activityId, String userId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(ActivityNotFoundException::new);
+        if (userId == null || userId.isBlank() || !userId.equals(activity.getUserId())) {
+            throw new ActivityAccessDeniedException();
+        }
+        activityRepository.delete(activity);
+        try {
+            rabbitTemplate.convertAndSend(
+                    exchange,
+                    deletedRoutingKey,
+                    new ActivityDeletedEvent(activity.getId(), activity.getUserId()));
+        } catch (Exception e) {
+            log.warn("Failed to publish activity deleted event for {}: {}", activity.getId(), e.getMessage());
+        }
+        return ApiResponse.success("Activity deleted successfully", null);
     }
 }

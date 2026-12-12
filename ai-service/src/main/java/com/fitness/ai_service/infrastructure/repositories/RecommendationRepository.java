@@ -10,4 +10,6 @@ public interface RecommendationRepository extends MongoRepository<Recommendation
     List<Recommendation> findByUserIdOrderByCreatedAtDesc(String userId);
 
     Optional<Recommendation> findFirstByActivityIdOrderByCreatedAtDesc(String activityId);
+
+    long deleteByActivityId(String activityId);
 }

@@ -31,3 +31,8 @@ rabbitmq:
     name: activity-queue
   routing:
     key: activity.tracking
+  deleted:
+    queue:
+      name: activity-deleted-queue
+    routing:
+      key: activity.deleted

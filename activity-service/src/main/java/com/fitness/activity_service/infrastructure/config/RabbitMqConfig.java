@@ -6,6 +6,7 @@ import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,9 +21,19 @@ public class RabbitMqConfig {
     private String exchange;
     @Value("${rabbitmq.routing.key}")
     private String routingKey;
+    @Value("${rabbitmq.deleted.queue.name:activity-deleted-queue}")
+    private String deletedQueue;
+    @Value("${rabbitmq.deleted.routing.key:activity.deleted}")
+    private String deletedRoutingKey;
+
     @Bean
     public Queue activityQueue() {
         return new Queue(queue, true);
+    }
+
+    @Bean
+    public Queue activityDeletedQueue() {
+        return new Queue(deletedQueue, true);
     }
 
     @Bean
@@ -31,8 +42,13 @@ public class RabbitMqConfig {
     }
 
     @Bean
-    public Binding activityBinding(Queue activityQueue, DirectExchange activityExchange) {
+    public Binding activityBinding(@Qualifier("activityQueue") Queue activityQueue, DirectExchange activityExchange) {
         return BindingBuilder.bind(activityQueue).to(activityExchange).with(routingKey);
+    }
+
+    @Bean
+    public Binding activityDeletedBinding(@Qualifier("activityDeletedQueue") Queue activityDeletedQueue, DirectExchange activityExchange) {
+        return BindingBuilder.bind(activityDeletedQueue).to(activityExchange).with(deletedRoutingKey);
     }
 
     @Bean

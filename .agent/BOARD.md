@@ -7,6 +7,7 @@
 - No active claim.
 
 ## Tasks
+- Implemented PUT/DELETE /api/activities/{activityId} with X-User-ID ownership checks, Bean Validation, MapStruct copyMetrics update, and async RabbitMQ activity.deleted cleanup in ai-service on branch feat/activity-update-delete; independent pro Verifier passed and full reactor clean tests 77/77 pass (user 24, activity 23, eureka 1, ai 20, configserver 2, gateway 7): done 2026-12-12.
 - Day 1 foundation complete: restored ApiResponse<T> envelope on activity-service (201 on POST) and ai-service, enforced X-User-ID ownership (403 on mismatch, 400 on missing/blank header), added Bean Validation across activity-service and user-service DTOs, isolated ai-service test config, and committed reactor modules on local dev. Full reactor clean tests 67/67 pass (user 24, activity 15, eureka 1, ai 18, configserver 2, gateway 7): done 2026-12-12.
 - Wired the gateway's CORS source into Spring Security; allowed localhost:5173 preflight returns 200 before authentication, actual unauthenticated requests remain 401 with CORS headers. Gateway clean tests 7/7 pass: done 2026-10-15.
 - Fast-forwarded local dev to feat/keycloak_auth/c9a01e6, created feat/config_cors_recovered and safely deleted local feat/config_cors; preserved 14 source/config files and all 89 pre-existing untracked files. origin/dev remains one commit behind; no push performed: done 2026-10-15.
