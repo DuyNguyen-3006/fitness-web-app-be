@@ -2,6 +2,7 @@ package com.fitness.activity_service.application.services;
 
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
+import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
@@ -61,9 +62,12 @@ public class ActivityService implements ActivityInterface {
     }
 
     @Override
-    public ApiResponse<ActivityResponse> getActivityById(String activityId) {
+    public ApiResponse<ActivityResponse> getActivityById(String activityId, String userId) {
         Activity activity = activityRepository.findById(activityId)
                 .orElseThrow(ActivityNotFoundException::new);
+        if (userId == null || userId.isBlank() || !userId.equals(activity.getUserId())) {
+            throw new ActivityAccessDeniedException();
+        }
         return ApiResponse.success("Activity found", activityMapper.toResponse(activity));
     }
 }

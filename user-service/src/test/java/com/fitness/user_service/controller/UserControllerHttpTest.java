@@ -104,6 +104,17 @@ class UserControllerHttpTest {
     }
 
     @Test
+    void profileUpdateRejectsOversizedFirstName() throws Exception {
+        String longName = "a".repeat(101);
+        mvc.perform(put("/api/users/id-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"" + longName + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Validation failed"));
+    }
+
+    @Test
     void invalidRegistrationReturns400WithFieldErrors() throws Exception {
         mvc.perform(post("/api/users/register")
                         .contentType(MediaType.APPLICATION_JSON)

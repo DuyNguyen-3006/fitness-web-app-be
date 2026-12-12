@@ -11,5 +11,5 @@ public interface ActivityInterface {
 
     ApiResponse<List<ActivityResponse>> getUserTrack(String userId);
 
-    ApiResponse<ActivityResponse> getActivityById(String activityId);
+    ApiResponse<ActivityResponse> getActivityById(String activityId, String userId);
 }

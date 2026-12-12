@@ -1,0 +1,34 @@
+
+spring:
+  application:
+    name: ai-service
+  config:
+    import:
+      - "optional:configserver:http://localhost:8888"
+      - "optional:file:./ai-credentials.env[.properties]"
+      - "optional:file:./ai-service/ai-credentials.env[.properties]"
+#  mongodb:
+#    uri: "${AI_MONGODB_URI}"
+#    database: "${AI_MONGODB_DATABASE:fitness_recommendation_db}"
+#  rabbitmq:
+#    host: localhost
+#    port: 5672
+#    username: guest
+#    password: guest
+#
+#rabbitmq:
+#  queue:
+#    name: activity-queue
+#
+#gemini:
+#  api:
+#    url: "${GEMINI_API_URL:}"
+#    key: "${GEMINI_API_KEY:}"
+#
+#eureka:
+#  instance:
+#    hostname: localhost
+#    instance-id: localhost:${spring.application.name}:${server.port}
+#  client:
+#    service-url:
+#      defaultZone: http://localhost:8761/eureka/

@@ -4,6 +4,7 @@ import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
 import com.fitness.common.api.ApiResponse;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,32 +20,37 @@ public class ActivityController {
     private final ActivityInterface activityService;
 
     @PostMapping
-    public ResponseEntity<?> trackActivity(
-            @RequestBody ActivityRequest request,
+    public ResponseEntity<ApiResponse<ActivityResponse>> trackActivity(
+            @Valid @RequestBody ActivityRequest request,
             @RequestHeader("X-User-ID") String userId) {
-        if (userId != null) {
-            request.setUserId(userId);
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
         }
+        request.setUserId(userId.trim());
 
         ApiResponse<ActivityResponse> response = activityService.trackActivity(request);
         if (!response.success()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
         }
-        return ResponseEntity.ok(response.data());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<ActivityResponse>> getUserTrack(
+    public ResponseEntity<ApiResponse<List<ActivityResponse>>> getUserTrack(
             @RequestHeader("X-User-ID") String userId) {
-        return ResponseEntity.ok(activityService.getUserTrack(userId).data());
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
+        }
+        return ResponseEntity.ok(activityService.getUserTrack(userId.trim()));
     }
 
     @GetMapping("/{activityId}")
-    public ResponseEntity<ActivityResponse> getActivityById(
-            @PathVariable("activityId") String activityId) {
-        return ResponseEntity.ok(activityService.getActivityById(activityId).data());
+    public ResponseEntity<ApiResponse<ActivityResponse>> getActivityById(
+            @PathVariable("activityId") String activityId,
+            @RequestHeader("X-User-ID") String userId) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("X-User-ID header is required"));
+        }
+        return ResponseEntity.ok(activityService.getActivityById(activityId, userId.trim()));
     }
-
-
-
 }

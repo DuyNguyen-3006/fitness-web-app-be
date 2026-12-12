@@ -2,6 +2,7 @@ package com.fitness.activity_service.application.services;
 
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
+import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
 import com.fitness.activity_service.domain.models.Activity;
@@ -111,7 +112,7 @@ class ActivityServiceTest {
     }
 
     @Test
-    void getActivityByIdMapsFoundActivityAndRejectsMissingId() {
+    void getActivityByIdMapsFoundActivityAndEnforcesOwnership() {
         ActivityRepository repository = mock(ActivityRepository.class);
         ActivityService service = createService(repository, mock(UserValidationService.class));
         Activity activity = Activity.builder().id("activity-1").userId("user-1")
@@ -119,12 +120,13 @@ class ActivityServiceTest {
         when(repository.findById("activity-1")).thenReturn(Optional.of(activity));
         when(repository.findById("missing")).thenReturn(Optional.empty());
 
-        ApiResponse<ActivityResponse> result = service.getActivityById("activity-1");
+        ApiResponse<ActivityResponse> result = service.getActivityById("activity-1", "user-1");
 
         assertEquals(true, result.success());
         assertEquals("Activity found", result.message());
         assertEquals("activity-1", result.data().getId());
         assertEquals("user-1", result.data().getUserId());
-        assertThrows(ActivityNotFoundException.class, () -> service.getActivityById("missing"));
+        assertThrows(ActivityAccessDeniedException.class, () -> service.getActivityById("activity-1", "user-2"));
+        assertThrows(ActivityNotFoundException.class, () -> service.getActivityById("missing", "user-1"));
     }
 }

@@ -1,5 +1,6 @@
 package com.fitness.activity_service.controller;
 
+import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.common.api.ApiResponse;
 import org.slf4j.Logger;
@@ -7,8 +8,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.List;
 
 @RestControllerAdvice
 public class ActivityExceptionHandler {
@@ -17,6 +22,25 @@ public class ActivityExceptionHandler {
     @ExceptionHandler(ActivityNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleNotFound(ActivityNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(ActivityAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(ActivityAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
+        List<String> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .toList();
+        return ResponseEntity.badRequest().body(ApiResponse.error("Validation failed", errors));
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingHeader(MissingRequestHeaderException ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("Missing required header: " + ex.getHeaderName()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

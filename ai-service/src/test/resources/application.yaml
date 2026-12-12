@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: ai-service
+  mongodb:
+    uri: "${AI_MONGODB_URI:mongodb://127.0.0.1:27017}"
+    database: "${AI_MONGODB_DATABASE:fitness_recommendation_db}"
+  cloud:
+    config:
+      enabled: false
+  rabbitmq:
+    dynamic: false
+    host: 127.0.0.1
+    port: 5672
+    username: test
+    password: test
+
+eureka:
+  client:
+    enabled: false
+
+rabbitmq:
+  queue:
+    name: activity-queue
+
+gemini:
+  api:
+    url: ""
+    key: ""

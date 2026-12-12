@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: activity-service
+  mongodb:
+    uri: mongodb://127.0.0.1:27017/fitness_activity_test
+    database: fitness_activity_test
+  cloud:
+    config:
+      enabled: false
+  rabbitmq:
+    dynamic: false
+    host: 127.0.0.1
+    port: 5672
+    username: test
+    password: test
+
+eureka:
+  client:
+    enabled: false
+
+rabbitmq:
+  exchange:
+    name: fitness-test-exchange
+  queue:
+    name: activity-test-queue
+  routing:
+    key: activity.test

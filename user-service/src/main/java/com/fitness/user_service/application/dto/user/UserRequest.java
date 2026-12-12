@@ -14,6 +14,8 @@ public class UserRequest {
     @Size(min = 8, message = "Password must be at least 8 characters long")
     private String password;
     private String keycloakId;
+    @Size(max = 100, message = "First name must be at most 100 characters")
     private String firstName;
+    @Size(max = 100, message = "Last name must be at most 100 characters")
     private String lastName;
 }

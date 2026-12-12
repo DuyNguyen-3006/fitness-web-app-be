@@ -1,0 +1,92 @@
+package com.fitness.ai_service.controller;
+
+import com.fitness.ai_service.application.dto.RecommendationResponse;
+import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedException;
+import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
+import com.fitness.ai_service.application.interfaces.RecommendationInterface;
+import com.fitness.common.api.ApiResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class RecommendationControllerTest {
+    @Test
+    void userEndpointReturnsApiResponseEnvelopeAndRejectsBadHeadersOrForbidden() throws Exception {
+        RecommendationInterface service = mock(RecommendationInterface.class);
+        when(service.getUserRecommendation("user-1", "user-1"))
+                .thenReturn(ApiResponse.success(List.<RecommendationResponse>of()));
+        when(service.getUserRecommendation("user-1", "user-2"))
+                .thenThrow(new RecommendationAccessDeniedException());
+        var mvc = MockMvcBuilders.standaloneSetup(new RecommendationController(service))
+                .setControllerAdvice(new RecommendationExceptionHandler()).build();
+
+        mvc.perform(get("/api/recommendations/user/user-1").header("X-User-ID", "user-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data").isEmpty());
+
+        mvc.perform(get("/api/recommendations/user/user-1").header("X-User-ID", "user-2"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Access denied to recommendation"));
+
+        mvc.perform(get("/api/recommendations/user/user-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mvc.perform(get("/api/recommendations/user/user-1").header("X-User-ID", "  "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void activityEndpointReturnsApiResponseEnvelopeAndHandles403And404() throws Exception {
+        RecommendationInterface service = mock(RecommendationInterface.class);
+        RecommendationResponse response = new RecommendationResponse(
+                "recommendation-1", "user-1", "activity-1", "RUNNING",
+                "Keep a steady pace", List.of(), List.of(), List.of(), null);
+        when(service.getServiceRecommendation("activity-1", "user-1"))
+                .thenReturn(ApiResponse.success(response));
+        when(service.getServiceRecommendation("activity-1", "user-2"))
+                .thenThrow(new RecommendationAccessDeniedException());
+        when(service.getServiceRecommendation("missing", "user-1"))
+                .thenThrow(new RecommendationNotFoundException("missing"));
+        var mvc = MockMvcBuilders.standaloneSetup(new RecommendationController(service))
+                .setControllerAdvice(new RecommendationExceptionHandler()).build();
+
+        mvc.perform(get("/api/recommendations/activity/activity-1").header("X-User-ID", "user-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value("recommendation-1"));
+
+        mvc.perform(get("/api/recommendations/activity/activity-1").header("X-User-ID", "user-2"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mvc.perform(get("/api/recommendations/activity/missing").header("X-User-ID", "user-1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void activityEndpointRejectsBlankHeaderWithoutCallingService() throws Exception {
+        RecommendationInterface service = mock(RecommendationInterface.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new RecommendationController(service))
+                .setControllerAdvice(new RecommendationExceptionHandler()).build();
+
+        mvc.perform(get("/api/recommendations/activity/activity-1").header("X-User-ID", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        verifyNoInteractions(service);
+    }
+}
