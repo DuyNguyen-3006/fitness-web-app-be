@@ -35,6 +35,7 @@ public class SecurityConfig {
                                 "/activity-service/v3/api-docs",
                                 "/ai-service/v3/api-docs")
                         .permitAll()
+                        .pathMatchers("/api/users/internal/**").denyAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .build();

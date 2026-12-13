@@ -72,6 +72,40 @@ class GatewayCorsTest {
         verifyNoInteractions(userService, jwtDecoder);
     }
 
+    @Test
+    void internalUserEndpointsAreDeniedEvenForAuthenticatedUsers() throws Exception {
+        var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
+                .subject("attacker-sub")
+                .claim("email", "attacker@example.com")
+                .build();
+        var signedJwt = new com.nimbusds.jwt.SignedJWT(
+                new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256), claims);
+        signedJwt.sign(new com.nimbusds.jose.crypto.MACSigner("01234567890123456789012345678901"));
+        String token = signedJwt.serialize();
+
+        var springJwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue(token)
+                .header("alg", "HS256")
+                .subject("attacker-sub")
+                .claim("email", "attacker@example.com")
+                .build();
+        org.mockito.Mockito.when(jwtDecoder.decode(token)).thenReturn(reactor.core.publisher.Mono.just(springJwt));
+        org.mockito.Mockito.when(userService.validateUser("attacker-sub", "Bearer " + token))
+                .thenReturn(reactor.core.publisher.Mono.just(com.fitness.common.api.ApiResponse.success(true)));
+
+        var authedRequest = HttpRequest.newBuilder(uri("/api/users/internal/victim-1/fitness-profile"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+        var authedResponse = client.send(authedRequest, HttpResponse.BodyHandlers.discarding());
+        assertEquals(403, authedResponse.statusCode());
+
+        var unauthedRequest = HttpRequest.newBuilder(uri("/api/users/internal/victim-1/fitness-profile"))
+                .GET()
+                .build();
+        var unauthedResponse = client.send(unauthedRequest, HttpResponse.BodyHandlers.discarding());
+        assertEquals(401, unauthedResponse.statusCode());
+    }
+
     private HttpResponse<Void> preflight(String path, String origin) throws Exception {
         var request = HttpRequest.newBuilder(uri(path))
                 .header("Origin", origin)

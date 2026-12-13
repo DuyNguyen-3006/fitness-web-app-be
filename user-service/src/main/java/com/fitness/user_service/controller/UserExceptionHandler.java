@@ -1,6 +1,9 @@
 package com.fitness.user_service.controller;
 
 import com.fitness.common.api.ApiResponse;
+import com.fitness.user_service.application.exceptions.BodyMetricAccessDeniedException;
+import com.fitness.user_service.application.exceptions.BodyMetricLogNotFoundException;
+import com.fitness.user_service.application.exceptions.FitnessProfileNotFoundException;
 import com.fitness.user_service.application.exceptions.IncorrectCurrentPasswordException;
 import com.fitness.user_service.application.exceptions.UserAlreadyExistsException;
 import com.fitness.user_service.application.exceptions.UserNotFoundException;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 
@@ -32,9 +36,34 @@ public class UserExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
     }
 
+    @ExceptionHandler(FitnessProfileNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleFitnessProfileNotFound(FitnessProfileNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(BodyMetricLogNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBodyMetricLogNotFound(BodyMetricLogNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(BodyMetricAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBodyMetricAccessDenied(BodyMetricAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
+    }
+
     @ExceptionHandler(IncorrectCurrentPasswordException.class)
     public ResponseEntity<ApiResponse<Void>> handleIncorrectCurrentPassword(IncorrectCurrentPasswordException ex) {
         return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("Invalid parameter: " + ex.getName()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
