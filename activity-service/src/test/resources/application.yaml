@@ -4,6 +4,9 @@ spring:
   mongodb:
     uri: mongodb://127.0.0.1:27017/fitness_activity_test
     database: fitness_activity_test
+  data:
+    mongodb:
+      auto-index-creation: false
   cloud:
     config:
       enabled: false

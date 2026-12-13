@@ -6,6 +6,9 @@
   mongodb:
     uri: "${MONGODB_URI}"
     database: "${MONGODB_DATABASE:fitness_activity_db}"
+  data:
+    mongodb:
+      auto-index-creation: true
 
   rabbitmq:
     host: localhost

@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
@@ -14,6 +16,10 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 @Document(collection = "activities")
+@CompoundIndexes({
+        @CompoundIndex(name = "idx_user_start_time", def = "{'userId': 1, 'startTime': -1}"),
+        @CompoundIndex(name = "idx_user_type_start_time", def = "{'userId': 1, 'type': 1, 'startTime': -1}")
+})
 @Data
 @Builder
 @AllArgsConstructor
