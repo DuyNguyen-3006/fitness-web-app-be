@@ -2,6 +2,8 @@ package com.fitness.activity_service.controller;
 
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
+import com.fitness.activity_service.application.exceptions.GoalAccessDeniedException;
+import com.fitness.activity_service.application.exceptions.GoalNotFoundException;
 import com.fitness.common.api.ApiResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +30,16 @@ public class ActivityExceptionHandler {
 
     @ExceptionHandler(ActivityAccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> handleAccessDenied(ActivityAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(GoalNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleGoalNotFound(GoalNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(GoalAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleGoalAccessDenied(GoalAccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
     }
 

@@ -8,15 +8,16 @@ import com.fitness.activity_service.application.dto.activity.ActivityResponse;
 import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
+import com.fitness.activity_service.application.interfaces.AchievementInterface;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
 import com.fitness.activity_service.domain.models.Activity;
 import com.fitness.activity_service.domain.models.ActivityType;
 import com.fitness.activity_service.infrastructure.repositories.ActivityRepository;
 import com.fitness.common.api.ApiResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +33,6 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class ActivityService implements ActivityInterface {
     private static final int DEFAULT_PAGE = 0;
     private static final int DEFAULT_SIZE = 20;
@@ -46,6 +46,7 @@ public class ActivityService implements ActivityInterface {
     private final ActivityMapper activityMapper;
     private final UserValidationService userValidationService;
     private final RabbitTemplate rabbitTemplate;
+    private final AchievementInterface achievementService;
 
     @Value("${rabbitmq.exchange.name}")
     private  String exchange;
@@ -53,6 +54,30 @@ public class ActivityService implements ActivityInterface {
     private String routingKey;
     @Value("${rabbitmq.deleted.routing.key:activity.deleted}")
     private String deletedRoutingKey;
+
+    @Autowired
+    public ActivityService(
+            ActivityRepository activityRepository,
+            ActivityMapper activityMapper,
+            UserValidationService userValidationService,
+            RabbitTemplate rabbitTemplate,
+            AchievementInterface achievementService
+    ) {
+        this.activityRepository = activityRepository;
+        this.activityMapper = activityMapper;
+        this.userValidationService = userValidationService;
+        this.rabbitTemplate = rabbitTemplate;
+        this.achievementService = achievementService;
+    }
+
+    public ActivityService(
+            ActivityRepository activityRepository,
+            ActivityMapper activityMapper,
+            UserValidationService userValidationService,
+            RabbitTemplate rabbitTemplate
+    ) {
+        this(activityRepository, activityMapper, userValidationService, rabbitTemplate, null);
+    }
 
     @Override
     public ApiResponse<ActivityResponse> trackActivity(ActivityRequest request) {
@@ -67,6 +92,14 @@ public class ActivityService implements ActivityInterface {
 
         Activity activity = activityMapper.toEntity(request);
         Activity saved = activityRepository.save(activity);
+
+        if (achievementService != null) {
+            try {
+                achievementService.evaluateAndAward(saved.getUserId(), saved);
+            } catch (Exception e) {
+                log.warn("Failed to evaluate achievements for user {}: {}", saved.getUserId(), e.getMessage());
+            }
+        }
 
         //Publish the activity to RabbitMQ
         try {

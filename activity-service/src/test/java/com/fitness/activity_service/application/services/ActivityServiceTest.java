@@ -8,6 +8,7 @@ import com.fitness.activity_service.application.dto.activity.ActivityResponse;
 import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
+import com.fitness.activity_service.application.interfaces.AchievementInterface;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
 import com.fitness.activity_service.domain.models.Activity;
 import com.fitness.activity_service.domain.models.ActivityType;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -626,5 +628,47 @@ class ActivityServiceTest {
                 "user-1", new ActivityFilterRequest(0, 10, "type,asc", null, null, null, null));
         assertEquals(List.of("a-id", "b-id", "u-id"),
                 byType.data().content().stream().map(ActivityResponse::getId).toList());
+    }
+
+    @Test
+    void trackActivityEvaluatesAchievementsAndDoesNotFailIfAchievementEvaluationThrows() {
+        ActivityRepository repository = mock(ActivityRepository.class);
+        UserValidationService validationService = mock(UserValidationService.class);
+        AchievementInterface achievementService = mock(AchievementInterface.class);
+        when(validationService.validateUser("user-1")).thenReturn(ApiResponse.success(true));
+
+        ActivityService service = new ActivityService(
+                repository,
+                Mappers.getMapper(ActivityMapper.class),
+                validationService,
+                rabbitTemplate,
+                achievementService
+        );
+
+        ActivityRequest request = new ActivityRequest();
+        request.setUserId("user-1");
+        request.setType(ActivityType.RUNNING);
+        request.setDuration(30);
+        request.setCaloriesBurned(250);
+        request.setStartTime(LocalDateTime.of(2026, 9, 27, 9, 0));
+
+        when(repository.save(any(Activity.class))).thenAnswer(invocation -> {
+            Activity saved = invocation.getArgument(0);
+            saved.setId("saved-1");
+            return saved;
+        });
+
+        ApiResponse<ActivityResponse> normalResult = service.trackActivity(request);
+        assertTrue(normalResult.success());
+        verify(achievementService).evaluateAndAward(eq("user-1"), any(Activity.class));
+
+        doThrow(new RuntimeException("Achievement DB error"))
+                .when(achievementService)
+                .evaluateAndAward(eq("user-1"), any(Activity.class));
+
+        ApiResponse<ActivityResponse> resilientResult = service.trackActivity(request);
+        assertTrue(resilientResult.success());
+        assertEquals("Activity tracked successfully", resilientResult.message());
+        assertEquals("saved-1", resilientResult.data().getId());
     }
 }
