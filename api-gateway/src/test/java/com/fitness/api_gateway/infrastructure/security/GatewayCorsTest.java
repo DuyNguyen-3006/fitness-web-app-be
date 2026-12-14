@@ -106,6 +106,23 @@ class GatewayCorsTest {
         assertEquals(401, unauthedResponse.statusCode());
     }
 
+    @Test
+    void preflightAllowsPatchForNotificationEndpoints() throws Exception {
+        var request = HttpRequest.newBuilder(uri("/api/notifications/read-all"))
+                .header("Origin", FRONTEND_ORIGIN)
+                .header("Access-Control-Request-Method", "PATCH")
+                .header("Access-Control-Request-Headers", "authorization,content-type,x-user-id")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+
+        assertEquals(200, response.statusCode());
+        assertEquals(FRONTEND_ORIGIN, header(response, "Access-Control-Allow-Origin"));
+        assertTrue(header(response, "Access-Control-Allow-Methods").contains("PATCH"));
+        verifyNoInteractions(userService, jwtDecoder);
+    }
+
     private HttpResponse<Void> preflight(String path, String origin) throws Exception {
         var request = HttpRequest.newBuilder(uri(path))
                 .header("Origin", origin)
