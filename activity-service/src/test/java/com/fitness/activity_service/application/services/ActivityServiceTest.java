@@ -6,14 +6,21 @@ import com.fitness.activity_service.application.dto.activity.ActivityPageRespons
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
 import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
+import com.fitness.activity_service.application.dto.goal.GoalProgressResponse;
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.interfaces.AchievementInterface;
+import com.fitness.activity_service.application.interfaces.WorkoutGoalInterface;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
 import com.fitness.activity_service.domain.models.Activity;
 import com.fitness.activity_service.domain.models.ActivityType;
+import com.fitness.activity_service.domain.models.BadgeCode;
+import com.fitness.activity_service.domain.models.GoalMetric;
+import com.fitness.activity_service.domain.models.GoalPeriod;
+import com.fitness.activity_service.domain.models.UserAchievement;
 import com.fitness.activity_service.infrastructure.repositories.ActivityRepository;
 import com.fitness.common.api.ApiResponse;
+import com.fitness.common.events.NotificationEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mapstruct.factory.Mappers;
@@ -41,6 +48,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -670,5 +678,97 @@ class ActivityServiceTest {
         assertTrue(resilientResult.success());
         assertEquals("Activity tracked successfully", resilientResult.message());
         assertEquals("saved-1", resilientResult.data().getId());
+    }
+
+    @Test
+    void trackActivityPublishesBadgeAndGoalAchievedNotificationsResiliently() {
+        ActivityRepository repository = mock(ActivityRepository.class);
+        UserValidationService validationService = mock(UserValidationService.class);
+        AchievementInterface achievementService = mock(AchievementInterface.class);
+        WorkoutGoalInterface workoutGoalService = mock(WorkoutGoalInterface.class);
+        NotificationEventPublisher notificationPublisher = mock(NotificationEventPublisher.class);
+        when(validationService.validateUser("user-1")).thenReturn(ApiResponse.success(true));
+
+        ActivityService service = new ActivityService(
+                repository,
+                Mappers.getMapper(ActivityMapper.class),
+                validationService,
+                rabbitTemplate,
+                achievementService,
+                workoutGoalService,
+                notificationPublisher
+        );
+
+        ActivityRequest request = new ActivityRequest();
+        request.setUserId("user-1");
+        request.setType(ActivityType.RUNNING);
+        request.setDuration(30);
+        request.setCaloriesBurned(250);
+        request.setStartTime(LocalDateTime.of(2026, 9, 27, 9, 0));
+
+        when(repository.save(any(Activity.class))).thenAnswer(invocation -> {
+            Activity saved = invocation.getArgument(0);
+            saved.setId("saved-1");
+            return saved;
+        });
+
+        when(achievementService.evaluateAndAward(eq("user-1"), any(Activity.class))).thenReturn(List.of(
+                UserAchievement.builder()
+                        .userId("user-1")
+                        .badgeCode(BadgeCode.FIRST_WORKOUT)
+                        .triggerActivityId("saved-1")
+                        .build()
+        ));
+
+        LocalDate periodStart = LocalDate.of(2026, 9, 21);
+        GoalProgressResponse achievedGoal = new GoalProgressResponse(
+                "goal-1", GoalPeriod.WEEKLY, GoalMetric.SESSIONS, null,
+                3, 3, 0, 100.0, true, periodStart, LocalDate.of(2026, 9, 27), "UTC");
+        GoalProgressResponse pendingGoal = new GoalProgressResponse(
+                "goal-2", GoalPeriod.MONTHLY, GoalMetric.CALORIES_BURNED, null,
+                2000, 500, 1500, 25.0, false, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), "UTC");
+        when(workoutGoalService.getCurrentProgress("user-1", "UTC"))
+                .thenReturn(ApiResponse.success(List.of(achievedGoal, pendingGoal)));
+
+        ApiResponse<ActivityResponse> result = service.trackActivity(request);
+        assertTrue(result.success());
+
+        ArgumentCaptor<NotificationEvent> eventCaptor = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(notificationPublisher, times(2)).publish(eventCaptor.capture());
+
+        List<NotificationEvent> published = eventCaptor.getAllValues();
+        NotificationEvent badgeEvent = published.get(0);
+        assertEquals("user-1", badgeEvent.userId());
+        assertEquals("BADGE_UNLOCKED", badgeEvent.type());
+        assertEquals("Badge Unlocked: First Step", badgeEvent.title());
+        assertEquals("Complete your first workout", badgeEvent.message());
+        assertEquals("FIRST_WORKOUT", badgeEvent.referenceId());
+        assertEquals("FIRST_WORKOUT", badgeEvent.metadata().get("badgeCode"));
+        assertEquals("SESSIONS", badgeEvent.metadata().get("category"));
+        assertEquals("saved-1", badgeEvent.metadata().get("activityId"));
+
+        NotificationEvent goalEvent = published.get(1);
+        assertEquals("user-1", goalEvent.userId());
+        assertEquals("GOAL_ACHIEVED", goalEvent.type());
+        assertEquals("Workout Goal Achieved!", goalEvent.title());
+        assertEquals("You achieved your weekly sessions goal (3/3).", goalEvent.message());
+        assertEquals("goal-1:2026-09-21", goalEvent.referenceId());
+        assertEquals("goal-1", goalEvent.metadata().get("goalId"));
+        assertEquals("WEEKLY", goalEvent.metadata().get("period"));
+        assertEquals("SESSIONS", goalEvent.metadata().get("metric"));
+        assertEquals(3, goalEvent.metadata().get("targetValue"));
+        assertEquals(3, goalEvent.metadata().get("currentValue"));
+        assertEquals("2026-09-21", goalEvent.metadata().get("periodStart"));
+        assertEquals("saved-1", goalEvent.metadata().get("activityId"));
+
+        // Failure during goal evaluation or notification publishing must not break trackActivity
+        when(workoutGoalService.getCurrentProgress("user-1", "UTC"))
+                .thenThrow(new RuntimeException("Goal DB error"));
+        doThrow(new RuntimeException("Notification publish failure"))
+                .when(notificationPublisher).publish(any(NotificationEvent.class));
+
+        ApiResponse<ActivityResponse> resilient = service.trackActivity(request);
+        assertTrue(resilient.success());
+        assertEquals("saved-1", resilient.data().getId());
     }
 }

@@ -16,6 +16,9 @@ spring:
     port: 5672
     username: test
     password: test
+    listener:
+      simple:
+        auto-startup: false
 
 eureka:
   client:
@@ -33,6 +36,11 @@ rabbitmq:
       name: activity-deleted-test-queue
     routing:
       key: activity.deleted.test
+  notification:
+    queue:
+      name: notification-test-queue
+    routing:
+      key: notification.test
 
 fitness:
   templates:

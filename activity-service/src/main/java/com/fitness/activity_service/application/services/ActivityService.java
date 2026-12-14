@@ -6,15 +6,21 @@ import com.fitness.activity_service.application.dto.activity.ActivityPageRespons
 import com.fitness.activity_service.application.dto.activity.ActivityRequest;
 import com.fitness.activity_service.application.dto.activity.ActivityResponse;
 import com.fitness.activity_service.application.dto.activity.ActivityUpdateRequest;
+import com.fitness.activity_service.application.dto.goal.GoalProgressResponse;
 import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.interfaces.AchievementInterface;
 import com.fitness.activity_service.application.interfaces.ActivityInterface;
+import com.fitness.activity_service.application.interfaces.WorkoutGoalInterface;
 import com.fitness.activity_service.application.mapper.ActivityMapper;
 import com.fitness.activity_service.domain.models.Activity;
 import com.fitness.activity_service.domain.models.ActivityType;
+import com.fitness.activity_service.domain.models.BadgeCode;
+import com.fitness.activity_service.domain.models.NotificationType;
+import com.fitness.activity_service.domain.models.UserAchievement;
 import com.fitness.activity_service.infrastructure.repositories.ActivityRepository;
 import com.fitness.common.api.ApiResponse;
+import com.fitness.common.events.NotificationEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +54,8 @@ public class ActivityService implements ActivityInterface {
     private final UserValidationService userValidationService;
     private final RabbitTemplate rabbitTemplate;
     private final AchievementInterface achievementService;
+    private final WorkoutGoalInterface workoutGoalService;
+    private final NotificationEventPublisher notificationEventPublisher;
 
     @Value("${rabbitmq.exchange.name}")
     private  String exchange;
@@ -61,13 +70,28 @@ public class ActivityService implements ActivityInterface {
             ActivityMapper activityMapper,
             UserValidationService userValidationService,
             RabbitTemplate rabbitTemplate,
-            AchievementInterface achievementService
+            AchievementInterface achievementService,
+            WorkoutGoalInterface workoutGoalService,
+            NotificationEventPublisher notificationEventPublisher
     ) {
         this.activityRepository = activityRepository;
         this.activityMapper = activityMapper;
         this.userValidationService = userValidationService;
         this.rabbitTemplate = rabbitTemplate;
         this.achievementService = achievementService;
+        this.workoutGoalService = workoutGoalService;
+        this.notificationEventPublisher = notificationEventPublisher;
+    }
+
+    public ActivityService(
+            ActivityRepository activityRepository,
+            ActivityMapper activityMapper,
+            UserValidationService userValidationService,
+            RabbitTemplate rabbitTemplate,
+            AchievementInterface achievementService
+    ) {
+        this(activityRepository, activityMapper, userValidationService, rabbitTemplate,
+                achievementService, null, null);
     }
 
     public ActivityService(
@@ -76,7 +100,8 @@ public class ActivityService implements ActivityInterface {
             UserValidationService userValidationService,
             RabbitTemplate rabbitTemplate
     ) {
-        this(activityRepository, activityMapper, userValidationService, rabbitTemplate, null);
+        this(activityRepository, activityMapper, userValidationService, rabbitTemplate,
+                null, null, null);
     }
 
     @Override
@@ -95,9 +120,26 @@ public class ActivityService implements ActivityInterface {
 
         if (achievementService != null) {
             try {
-                achievementService.evaluateAndAward(saved.getUserId(), saved);
+                List<UserAchievement> awarded = achievementService.evaluateAndAward(saved.getUserId(), saved);
+                publishBadgeNotifications(saved, awarded);
             } catch (Exception e) {
                 log.warn("Failed to evaluate achievements for user {}: {}", saved.getUserId(), e.getMessage());
+            }
+        }
+
+        if (workoutGoalService != null && notificationEventPublisher != null) {
+            try {
+                ApiResponse<List<GoalProgressResponse>> progressResp =
+                        workoutGoalService.getCurrentProgress(saved.getUserId(), "UTC");
+                if (progressResp != null && progressResp.success() && progressResp.data() != null) {
+                    for (GoalProgressResponse progress : progressResp.data()) {
+                        if (progress != null && progress.achieved()) {
+                            publishGoalAchievedNotification(saved, progress);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to evaluate goal notifications for user {}: {}", saved.getUserId(), e.getMessage());
             }
         }
 
@@ -416,6 +458,74 @@ public class ActivityService implements ActivityInterface {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;
+    }
+
+    private void publishBadgeNotifications(Activity saved, List<UserAchievement> awarded) {
+        if (notificationEventPublisher == null || awarded == null || awarded.isEmpty()) {
+            return;
+        }
+        for (UserAchievement achievement : awarded) {
+            if (achievement == null || achievement.getBadgeCode() == null) {
+                continue;
+            }
+            BadgeCode badge = achievement.getBadgeCode();
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("badgeCode", badge.name());
+            metadata.put("category", badge.getCategory());
+            if (saved.getId() != null) {
+                metadata.put("activityId", saved.getId());
+            }
+            notificationEventPublisher.publish(new NotificationEvent(
+                    saved.getUserId(),
+                    NotificationType.BADGE_UNLOCKED.name(),
+                    "Badge Unlocked: " + badge.getTitle(),
+                    badge.getDescription(),
+                    badge.name(),
+                    metadata
+            ));
+        }
+    }
+
+    private void publishGoalAchievedNotification(Activity saved, GoalProgressResponse progress) {
+        String periodLabel = progress.period() != null
+                ? progress.period().name().toLowerCase(Locale.ROOT)
+                : "current";
+        String metricLabel = progress.metric() != null
+                ? progress.metric().name().toLowerCase(Locale.ROOT).replace('_', ' ')
+                : "workout";
+        String message = "You achieved your " + periodLabel + " " + metricLabel
+                + " goal (" + progress.currentValue() + "/" + progress.targetValue() + ").";
+        String referenceId = (progress.goalId() != null && !progress.goalId().isBlank() && progress.periodStart() != null)
+                ? progress.goalId().trim() + ":" + progress.periodStart()
+                : null;
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (progress.goalId() != null) {
+            metadata.put("goalId", progress.goalId());
+        }
+        if (progress.period() != null) {
+            metadata.put("period", progress.period().name());
+        }
+        if (progress.metric() != null) {
+            metadata.put("metric", progress.metric().name());
+        }
+        metadata.put("targetValue", progress.targetValue());
+        metadata.put("currentValue", progress.currentValue());
+        if (progress.periodStart() != null) {
+            metadata.put("periodStart", progress.periodStart().toString());
+        }
+        if (saved.getId() != null) {
+            metadata.put("activityId", saved.getId());
+        }
+
+        notificationEventPublisher.publish(new NotificationEvent(
+                saved.getUserId(),
+                NotificationType.GOAL_ACHIEVED.name(),
+                "Workout Goal Achieved!",
+                message,
+                referenceId,
+                metadata
+        ));
     }
 
     private static boolean isCsvFormulaTrigger(char ch) {

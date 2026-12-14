@@ -13,17 +13,27 @@ spring:
     port: 5672
     username: test
     password: test
+    listener:
+      simple:
+        auto-startup: false
 
 eureka:
   client:
     enabled: false
 
 rabbitmq:
+  exchange:
+    name: fitness-test-exchange
   queue:
     name: activity-queue
   deleted:
     queue:
       name: activity-deleted-test-queue
+  notification:
+    queue:
+      name: notification-test-queue
+    routing:
+      key: notification.test
 
 gemini:
   api:

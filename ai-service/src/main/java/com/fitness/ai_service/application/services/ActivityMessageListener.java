@@ -7,23 +7,53 @@ import com.fitness.ai_service.domain.models.Activity;
 import com.fitness.ai_service.domain.models.Recommendation;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import com.fitness.common.api.ApiResponse;
-import lombok.RequiredArgsConstructor;
+import com.fitness.common.events.NotificationEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class ActivityMessageListener {
 
-    private  final ActivityAiService aiService;
+    private final ActivityAiService aiService;
     private final RecommendationMapper recommendationMapper;
     private final RecommendationRepository recommendationRepository;
+    private final RabbitTemplate rabbitTemplate;
 
     @Value("${rabbitmq.queue.name}")
     private String queueName;
+    @Value("${rabbitmq.exchange.name:fitness-exchange}")
+    private String exchange = "fitness-exchange";
+    @Value("${rabbitmq.notification.routing.key:notification.events}")
+    private String notificationRoutingKey = "notification.events";
+
+    @Autowired
+    public ActivityMessageListener(
+            ActivityAiService aiService,
+            RecommendationMapper recommendationMapper,
+            RecommendationRepository recommendationRepository,
+            RabbitTemplate rabbitTemplate
+    ) {
+        this.aiService = aiService;
+        this.recommendationMapper = recommendationMapper;
+        this.recommendationRepository = recommendationRepository;
+        this.rabbitTemplate = rabbitTemplate;
+    }
+
+    public ActivityMessageListener(
+            ActivityAiService aiService,
+            RecommendationMapper recommendationMapper,
+            RecommendationRepository recommendationRepository
+    ) {
+        this(aiService, recommendationMapper, recommendationRepository, null);
+    }
 
     @RabbitListener(queues = "${rabbitmq.queue.name}")
     public void processActivity(Activity activity) {
@@ -37,6 +67,7 @@ public class ActivityMessageListener {
         log.info("Saved recommendation {} for activity {}", saved.getId(), activity.getId());
         log.info("Generated recommendation (totalTokenCount={}): {}",
                 result.data().totalTokenCount(), result.data().recommendation());
+        publishRecommendationReadyNotification(activity, saved);
     }
 
     @RabbitListener(queues = "${rabbitmq.deleted.queue.name:activity-deleted-queue}")
@@ -47,6 +78,53 @@ public class ActivityMessageListener {
         }
         long deletedCount = recommendationRepository.deleteByActivityId(event.activityId());
         log.info("Deleted {} recommendation(s) for deleted activity {}", deletedCount, event.activityId());
+    }
+
+    private void publishRecommendationReadyNotification(Activity activity, Recommendation saved) {
+        if (rabbitTemplate == null) {
+            return;
+        }
+        String userId = saved.getUserId() != null && !saved.getUserId().isBlank()
+                ? saved.getUserId()
+                : activity.getUserId();
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+
+        String activityId = activity.getId() != null && !activity.getId().isBlank()
+                ? activity.getId()
+                : saved.getActivityId();
+        String rawType = saved.getActivityType() != null && !saved.getActivityType().isBlank()
+                ? saved.getActivityType()
+                : activity.getType();
+        String activityTypeLabel = (rawType == null || rawType.isBlank()) ? "your workout" : rawType.trim();
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (activityId != null && !activityId.isBlank()) {
+            metadata.put("activityId", activityId);
+        }
+        if (saved.getId() != null && !saved.getId().isBlank()) {
+            metadata.put("recommendationId", saved.getId());
+        }
+        if (rawType != null && !rawType.isBlank()) {
+            metadata.put("activityType", rawType.trim());
+        }
+
+        NotificationEvent event = new NotificationEvent(
+                userId.trim(),
+                "AI_RECOMMENDATION_READY",
+                "AI Recommendation Ready",
+                "Your AI workout recommendation for " + activityTypeLabel + " is ready.",
+                activityId,
+                metadata
+        );
+
+        try {
+            rabbitTemplate.convertAndSend(exchange, notificationRoutingKey, event);
+        } catch (Exception ex) {
+            log.warn("Failed to publish AI recommendation notification for activity {}: {}",
+                    activityId, ex.getMessage());
+        }
     }
 
 }

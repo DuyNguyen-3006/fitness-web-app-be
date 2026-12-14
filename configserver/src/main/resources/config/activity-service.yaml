@@ -39,3 +39,8 @@ rabbitmq:
       name: activity-deleted-queue
     routing:
       key: activity.deleted
+  notification:
+    queue:
+      name: notification-queue
+    routing:
+      key: notification.events

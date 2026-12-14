@@ -12,11 +12,18 @@ spring:
     password: guest
 
 rabbitmq:
+  exchange:
+    name: fitness-exchange
   queue:
     name: activity-queue
   deleted:
     queue:
       name: activity-deleted-queue
+  notification:
+    queue:
+      name: notification-queue
+    routing:
+      key: notification.events
 
 gemini:
   api:

@@ -25,6 +25,10 @@ public class RabbitMqConfig {
     private String deletedQueue;
     @Value("${rabbitmq.deleted.routing.key:activity.deleted}")
     private String deletedRoutingKey;
+    @Value("${rabbitmq.notification.queue.name:notification-queue}")
+    private String notificationQueue;
+    @Value("${rabbitmq.notification.routing.key:notification.events}")
+    private String notificationRoutingKey;
 
     @Bean
     public Queue activityQueue() {
@@ -34,6 +38,11 @@ public class RabbitMqConfig {
     @Bean
     public Queue activityDeletedQueue() {
         return new Queue(deletedQueue, true);
+    }
+
+    @Bean
+    public Queue notificationQueue() {
+        return new Queue(notificationQueue, true);
     }
 
     @Bean
@@ -52,7 +61,14 @@ public class RabbitMqConfig {
     }
 
     @Bean
+    public Binding notificationBinding(@Qualifier("notificationQueue") Queue notificationQueue, DirectExchange activityExchange) {
+        return BindingBuilder.bind(notificationQueue).to(activityExchange).with(notificationRoutingKey);
+    }
+
+    @Bean
     public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        return new JacksonJsonMessageConverter(
+                "com.fitness.common.events",
+                "com.fitness.activity_service.application.dto.activity");
     }
 }
