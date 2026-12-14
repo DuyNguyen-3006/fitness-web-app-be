@@ -4,6 +4,8 @@ import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedE
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.exceptions.GoalAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.GoalNotFoundException;
+import com.fitness.activity_service.application.exceptions.TemplateAccessDeniedException;
+import com.fitness.activity_service.application.exceptions.TemplateNotFoundException;
 import com.fitness.common.api.ApiResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +42,16 @@ public class ActivityExceptionHandler {
 
     @ExceptionHandler(GoalAccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> handleGoalAccessDenied(GoalAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(TemplateNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTemplateNotFound(TemplateNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(TemplateAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTemplateAccessDenied(TemplateAccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
     }
 

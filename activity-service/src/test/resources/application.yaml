@@ -33,3 +33,8 @@ rabbitmq:
       name: activity-deleted-test-queue
     routing:
       key: activity.deleted.test
+
+fitness:
+  templates:
+    seed:
+      enabled: false
