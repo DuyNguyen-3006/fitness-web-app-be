@@ -4,12 +4,14 @@ import com.fitness.ai_service.application.dto.RecommendationResponse;
 import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedException;
 import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
 import com.fitness.ai_service.application.interfaces.RecommendationInterface;
+import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.common.api.ApiResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,7 +55,8 @@ class RecommendationControllerTest {
         RecommendationInterface service = mock(RecommendationInterface.class);
         RecommendationResponse response = new RecommendationResponse(
                 "recommendation-1", "user-1", "activity-1", "RUNNING",
-                "Keep a steady pace", List.of(), List.of(), List.of(), null);
+                "Keep a steady pace", List.of(), List.of(), List.of(), null,
+                RecommendationStatus.COMPLETED, null, 929);
         when(service.getServiceRecommendation("activity-1", "user-1"))
                 .thenReturn(ApiResponse.success(response));
         when(service.getServiceRecommendation("activity-1", "user-2"))
@@ -66,7 +69,10 @@ class RecommendationControllerTest {
         mvc.perform(get("/api/recommendations/activity/activity-1").header("X-User-ID", "user-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value("recommendation-1"));
+                .andExpect(jsonPath("$.data.id").value("recommendation-1"))
+                .andExpect(jsonPath("$.data.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.data.errorMessage").value(nullValue()))
+                .andExpect(jsonPath("$.data.tokenCount").value(929));
 
         mvc.perform(get("/api/recommendations/activity/activity-1").header("X-User-ID", "user-2"))
                 .andExpect(status().isForbidden())

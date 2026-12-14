@@ -5,6 +5,7 @@ import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedE
 import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
 import com.fitness.ai_service.application.interfaces.RecommendationInterface;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import com.fitness.common.api.ApiResponse;
 import org.springframework.stereotype.Service;
@@ -54,7 +55,20 @@ public class RecommendationService implements RecommendationInterface {
                 recommendation.getImprovements(),
                 recommendation.getSuggestions(),
                 recommendation.getSafety(),
-                recommendation.getCreatedAt()
+                recommendation.getCreatedAt(),
+                resolveStatus(recommendation),
+                recommendation.getErrorMessage(),
+                recommendation.getTokenCount()
         );
+    }
+
+    private RecommendationStatus resolveStatus(Recommendation recommendation) {
+        if (recommendation.getStatus() != null) {
+            return recommendation.getStatus();
+        }
+        if (recommendation.getErrorMessage() != null && !recommendation.getErrorMessage().isBlank()) {
+            return RecommendationStatus.FAILED;
+        }
+        return RecommendationStatus.COMPLETED;
     }
 }

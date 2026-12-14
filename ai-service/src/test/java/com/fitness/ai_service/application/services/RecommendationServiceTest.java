@@ -3,6 +3,7 @@ package com.fitness.ai_service.application.services;
 import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedException;
 import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +26,9 @@ class RecommendationServiceTest {
                 .userId("user-1")
                 .activityId("activity-1")
                 .recommendation("Keep a steady pace")
+                .status(RecommendationStatus.COMPLETED)
+                .errorMessage(null)
+                .tokenCount(420)
                 .build();
         when(repository.findByUserIdOrderByCreatedAtDesc("user-1"))
                 .thenReturn(List.of(recommendation));
@@ -36,6 +40,9 @@ class RecommendationServiceTest {
         assertThat(found.data()).hasSize(1);
         assertThat(found.data().getFirst().activityId()).isEqualTo("activity-1");
         assertThat(found.data().getFirst().recommendation()).isEqualTo("Keep a steady pace");
+        assertThat(found.data().getFirst().status()).isEqualTo(RecommendationStatus.COMPLETED);
+        assertThat(found.data().getFirst().errorMessage()).isNull();
+        assertThat(found.data().getFirst().tokenCount()).isEqualTo(420);
 
         var empty = service.getUserRecommendation("user-2", "user-2");
         assertThat(empty.success()).isTrue();
@@ -74,5 +81,43 @@ class RecommendationServiceTest {
                 .isInstanceOf(RecommendationAccessDeniedException.class);
         assertThatThrownBy(() -> service.getServiceRecommendation("missing", "user-1"))
                 .isInstanceOf(RecommendationNotFoundException.class);
+    }
+
+    @Test
+    void legacyDocumentsWithoutStatusResolveDefensively() {
+        RecommendationRepository repository = mock(RecommendationRepository.class);
+        RecommendationService service = new RecommendationService(repository);
+
+        Recommendation legacyCompleted = Recommendation.builder()
+                .id("rec-legacy-ok")
+                .userId("user-1")
+                .activityId("act-1")
+                .status(null)
+                .errorMessage(null)
+                .tokenCount(150)
+                .build();
+        Recommendation legacyFailed = Recommendation.builder()
+                .id("rec-legacy-fail")
+                .userId("user-1")
+                .activityId("act-2")
+                .status(null)
+                .errorMessage("Gemini timeout")
+                .tokenCount(0)
+                .build();
+
+        when(repository.findFirstByActivityIdOrderByCreatedAtDesc("act-1"))
+                .thenReturn(Optional.of(legacyCompleted));
+        when(repository.findFirstByActivityIdOrderByCreatedAtDesc("act-2"))
+                .thenReturn(Optional.of(legacyFailed));
+
+        var okResponse = service.getServiceRecommendation("act-1", "user-1").data();
+        assertThat(okResponse.status()).isEqualTo(RecommendationStatus.COMPLETED);
+        assertThat(okResponse.errorMessage()).isNull();
+        assertThat(okResponse.tokenCount()).isEqualTo(150);
+
+        var failedResponse = service.getServiceRecommendation("act-2", "user-1").data();
+        assertThat(failedResponse.status()).isEqualTo(RecommendationStatus.FAILED);
+        assertThat(failedResponse.errorMessage()).isEqualTo("Gemini timeout");
+        assertThat(failedResponse.tokenCount()).isZero();
     }
 }

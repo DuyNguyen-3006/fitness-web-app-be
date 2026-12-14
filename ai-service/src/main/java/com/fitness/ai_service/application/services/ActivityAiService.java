@@ -7,6 +7,7 @@ import com.fitness.ai_service.application.dto.GeminiGenerationResult;
 import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.domain.models.Activity;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.common.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,14 +80,17 @@ public class ActivityAiService {
                     new GeneratedRecommendationResponse(
                             result.getActivityId(), result.getUserId(), result.getActivityType(),
                             result.getRecommendation(), result.getImprovements(), result.getSuggestions(),
-                            result.getSafety(), result.getCreatedAt(), response.totalTokenCount()));
+                            result.getSafety(), result.getCreatedAt(), response.totalTokenCount(),
+                            RecommendationStatus.COMPLETED, null));
         } catch (JsonProcessingException | IllegalArgumentException e) {
-            e.printStackTrace();
-            return createDefaultRecommendation(activity);
+            log.warn("Failed to parse Gemini recommendation for activity {}: {}",
+                    activity.getId(), e.getMessage());
+            return createDefaultRecommendation(activity, response, e);
         }
     }
 
-    private ApiResponse<GeneratedRecommendationResponse> createDefaultRecommendation(Activity activity) {
+    private ApiResponse<GeneratedRecommendationResponse> createDefaultRecommendation(
+            Activity activity, GeminiGenerationResult response, Exception error) {
         Recommendation defaultRecommendation = Recommendation.builder()
                 .activityId(activity.getId())
                 .userId(activity.getUserId())
@@ -98,6 +102,13 @@ public class ActivityAiService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
+        Integer tokenCount = (response != null && response.totalTokenCount() != null)
+                ? response.totalTokenCount()
+                : 0;
+        String errorMessage = sanitizeErrorMessage(
+                error == null ? null : error.getMessage(),
+                "Failed to parse AI recommendation response");
+
         return ApiResponse.success("Default recommendation generated due to processing error",
                 new GeneratedRecommendationResponse(
                         defaultRecommendation.getActivityId(),
@@ -108,7 +119,25 @@ public class ActivityAiService {
                         defaultRecommendation.getSuggestions(),
                         defaultRecommendation.getSafety(),
                         defaultRecommendation.getCreatedAt(),
-                        0));
+                        tokenCount,
+                        RecommendationStatus.FAILED,
+                        errorMessage));
+    }
+
+    static String sanitizeErrorMessage(String rawMessage, String fallback) {
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return fallback;
+        }
+        String sanitized = rawMessage
+                .replaceAll("(?i)([?&])key=[^&\\s]+&?", "$1")
+                .replaceAll("[?&](?=\\s|$)", "")
+                .replaceAll("(?i)\\bkey=[^&\\s]+", "")
+                .replaceAll("[\\r\\n\\t]+", " ")
+                .strip();
+        if (sanitized.isBlank()) {
+            return fallback;
+        }
+        return sanitized.length() > 500 ? sanitized.substring(0, 500) : sanitized;
     }
 
     private List<String> extractSafetyTips(JsonNode safetyNode) {

@@ -9,5 +9,7 @@ import org.mapstruct.Mapping;
 public interface RecommendationMapper {
 
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "tokenCount", source = "totalTokenCount")
     Recommendation toEntity(GeneratedRecommendationResponse response);
 }

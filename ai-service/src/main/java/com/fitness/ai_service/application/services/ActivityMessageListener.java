@@ -5,6 +5,7 @@ import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.application.mapper.RecommendationMapper;
 import com.fitness.ai_service.domain.models.Activity;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import com.fitness.common.api.ApiResponse;
 import com.fitness.common.events.NotificationEvent;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -57,17 +59,96 @@ public class ActivityMessageListener {
 
     @RabbitListener(queues = "${rabbitmq.queue.name}")
     public void processActivity(Activity activity) {
-        log.info("Received activity message: {}", activity.getId());
-        ApiResponse<GeneratedRecommendationResponse> result = aiService.generateRecommendation(activity);
-        if (!result.success() || result.data() == null) {
-            log.warn("Could not generate recommendation for activity {}: {}", activity.getId(), result.message());
+        if (activity == null) {
+            log.warn("Ignoring null activity message");
             return;
         }
-        Recommendation saved = recommendationRepository.save(recommendationMapper.toEntity(result.data()));
-        log.info("Saved recommendation {} for activity {}", saved.getId(), activity.getId());
-        log.info("Generated recommendation (totalTokenCount={}): {}",
-                result.data().totalTokenCount(), result.data().recommendation());
-        publishRecommendationReadyNotification(activity, saved);
+        log.info("Received activity message: {}", activity.getId());
+
+        Recommendation existing = null;
+        if (activity.getId() != null && !activity.getId().isBlank()) {
+            existing = recommendationRepository
+                    .findFirstByActivityIdOrderByCreatedAtDesc(activity.getId())
+                    .orElse(null);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime createdAt = (existing != null && existing.getCreatedAt() != null)
+                ? existing.getCreatedAt()
+                : now;
+        Recommendation pendingRecord = Recommendation.builder()
+                .id(existing != null ? existing.getId() : null)
+                .activityId(activity.getId())
+                .userId(activity.getUserId())
+                .activityType(activity.getType())
+                .status(RecommendationStatus.PENDING)
+                .errorMessage(null)
+                .tokenCount(null)
+                .createdAt(createdAt)
+                .updatedAt(now)
+                .build();
+        Recommendation savedPending = recommendationRepository.save(pendingRecord);
+        Recommendation pending = savedPending != null ? savedPending : pendingRecord;
+
+        ApiResponse<GeneratedRecommendationResponse> result;
+        try {
+            result = aiService.generateRecommendation(activity);
+        } catch (RuntimeException ex) {
+            Recommendation failedRecord = buildFailedRecommendation(
+                    pending,
+                    ActivityAiService.sanitizeErrorMessage(ex.getMessage(), ex.getClass().getSimpleName()));
+            try {
+                recommendationRepository.save(failedRecord);
+            } catch (RuntimeException saveEx) {
+                log.warn("Failed to persist FAILED recommendation for activity {}: {}",
+                        activity.getId(), saveEx.getMessage());
+            }
+            throw ex;
+        }
+
+        if (result == null || !result.success() || result.data() == null) {
+            String errorMessage = ActivityAiService.sanitizeErrorMessage(
+                    result == null ? null : result.message(),
+                    "Failed to generate AI recommendation");
+            recommendationRepository.save(buildFailedRecommendation(pending, errorMessage));
+            log.warn("Could not generate recommendation for activity {}: {}", activity.getId(), errorMessage);
+            return;
+        }
+
+        Recommendation entity = recommendationMapper.toEntity(result.data());
+        entity.setId(pending.getId());
+        if (existing != null && existing.getCreatedAt() != null) {
+            entity.setCreatedAt(existing.getCreatedAt());
+        } else if (entity.getCreatedAt() == null) {
+            entity.setCreatedAt(pending.getCreatedAt());
+        }
+        entity.setUpdatedAt(LocalDateTime.now());
+        if (entity.getStatus() == null) {
+            entity.setStatus(RecommendationStatus.COMPLETED);
+        }
+
+        Recommendation saved = recommendationRepository.save(entity);
+        Recommendation persisted = saved != null ? saved : entity;
+        log.info("Saved recommendation {} for activity {} (status={}, totalTokenCount={})",
+                persisted.getId(), activity.getId(), persisted.getStatus(), persisted.getTokenCount());
+
+        if (persisted.getStatus() == RecommendationStatus.COMPLETED) {
+            publishRecommendationReadyNotification(activity, persisted);
+        }
+    }
+
+    private Recommendation buildFailedRecommendation(Recommendation pending, String errorMessage) {
+        return Recommendation.builder()
+                .id(pending.getId())
+                .activityId(pending.getActivityId())
+                .userId(pending.getUserId())
+                .activityType(pending.getActivityType())
+                .status(RecommendationStatus.FAILED)
+                .errorMessage(errorMessage)
+                .tokenCount(null)
+                .createdAt(pending.getCreatedAt())
+                .updatedAt(LocalDateTime.now())
+                .build();
     }
 
     @RabbitListener(queues = "${rabbitmq.deleted.queue.name:activity-deleted-queue}")
