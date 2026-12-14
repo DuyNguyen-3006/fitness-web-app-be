@@ -4,6 +4,8 @@ import com.fitness.activity_service.application.exceptions.ActivityAccessDeniedE
 import com.fitness.activity_service.application.exceptions.ActivityNotFoundException;
 import com.fitness.activity_service.application.exceptions.GoalAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.GoalNotFoundException;
+import com.fitness.activity_service.application.exceptions.NotificationAccessDeniedException;
+import com.fitness.activity_service.application.exceptions.NotificationNotFoundException;
 import com.fitness.activity_service.application.exceptions.TemplateAccessDeniedException;
 import com.fitness.activity_service.application.exceptions.TemplateNotFoundException;
 import com.fitness.common.api.ApiResponse;
@@ -52,6 +54,16 @@ public class ActivityExceptionHandler {
 
     @ExceptionHandler(TemplateAccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> handleTemplateAccessDenied(TemplateAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotificationNotFound(NotificationNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(NotificationAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotificationAccessDenied(NotificationAccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
     }
 
