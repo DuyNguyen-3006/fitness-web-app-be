@@ -16,6 +16,14 @@ spring:
     listener:
       simple:
         auto-startup: false
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          stateless: true
+          max-retries: 3
+          initial-interval: 2000ms
+          multiplier: 2.0
+          max-interval: 10000ms
 
 eureka:
   client:
@@ -26,6 +34,14 @@ rabbitmq:
     name: fitness-test-exchange
   queue:
     name: activity-queue
+  routing:
+    key: activity.tracking
+  dlx:
+    name: fitness-test-dlx
+  dlq:
+    name: activity-test-dlq
+    routing:
+      key: activity.tracking.dlq
   deleted:
     queue:
       name: activity-deleted-test-queue

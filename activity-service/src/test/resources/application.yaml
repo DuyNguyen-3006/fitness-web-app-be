@@ -31,6 +31,12 @@ rabbitmq:
     name: activity-test-queue
   routing:
     key: activity.test
+  dlx:
+    name: fitness-test-dlx
+  dlq:
+    name: activity-test-dlq
+    routing:
+      key: activity.test.dlq
   deleted:
     queue:
       name: activity-deleted-test-queue

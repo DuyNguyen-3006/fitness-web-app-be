@@ -34,6 +34,12 @@ rabbitmq:
     name: activity-queue
   routing:
     key: activity.tracking
+  dlx:
+    name: fitness-dlx
+  dlq:
+    name: activity-dlq
+    routing:
+      key: activity.tracking.dlq
   deleted:
     queue:
       name: activity-deleted-queue
