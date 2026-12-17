@@ -1,4 +1,4 @@
-# Fitness Web 2-Week Accelerated Development Roadmap (82 Tasks)
+# Fitness Web 2-Week Accelerated Development Roadmap (88 Tasks)
 
 - **Status:** `Approved`
 - **Date:** `2026-12-12`
@@ -105,7 +105,15 @@
 
 ---
 
-## Sprint 4 (Days 12–14): Hardening, Full-Stack Compose & Release v1.0 *(17 tasks)*
+## Sprint 4 (Days 12–14): Auth Upgrade, Hardening, Full-Stack Compose & Release v1.0 *(23 tasks)*
+
+### Day 11B — Auth Upgrade: Mailjet Email Verification, Forgot Password, Redis Cache & Google Login *(6 tasks)*
+1. Track secret-free Keycloak realm `fitness-oauth2` config with `verifyEmail: true`, `resetPasswordAllowed: true`, **Mailjet SMTP** (`in-v3.mailjet.com:587` via `.env`), and local **Mailpit** (`:1025` / Web UI `:8025`) fallback for dev.
+2. Configure **Google OAuth2 Identity Provider** in Keycloak (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` via `.env`, auto-link verified email) and verify JWT sync through `api-gateway` -> `user-service`.
+3. Add **Redis** for unverified-account caching & verification-email rate-limiting (TTL pending-registration / `EMAIL_NOT_VERIFIED` login check + resend cooldown so unverified logins show a clear verification prompt without spamming Mailjet quota).
+4. Keep email templates out of DB (versioned Keycloak `.ftl` / Git files or Mailjet Template IDs); add `EmailLog` audit persistence (`userId`, `email`, `type`, `status`, `providerMessageId`, `createdAt`) for transactional/notification emails.
+5. Write unit/integration tests for unverified-account login prompt, Redis TTL & resend rate-limit, Mailjet adapter mock, and Google JWT user sync.
+6. *(FE)* Upgrade Athletic Crimson Auth UI: **"Continue with Google"** (`kc_idp_hint=google`), **"Forgot password?"** link/flow, and **"Verify your email"** banner with resend button & cooldown timer.
 
 ### Day 12 — Rate Limiting, Caching, Tracing & Security Hardening *(6 tasks)*
 1. Configure `api-gateway` rate limiting (protecting `ai-service` Gemini endpoints).
