@@ -4,6 +4,8 @@ import com.fitness.ai_service.application.dto.RecommendationResponse;
 import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedException;
 import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
 import com.fitness.ai_service.application.interfaces.RecommendationInterface;
+import com.fitness.ai_service.domain.models.RecommendationItem;
+import com.fitness.ai_service.domain.models.RecommendationPriority;
 import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.common.api.ApiResponse;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,10 @@ class RecommendationControllerTest {
         RecommendationInterface service = mock(RecommendationInterface.class);
         RecommendationResponse response = new RecommendationResponse(
                 "recommendation-1", "user-1", "activity-1", "RUNNING",
-                "Keep a steady pace", List.of(), List.of(), List.of(), null,
+                "Keep a steady pace",
+                List.of(new RecommendationItem("Pacing", "Start easy", RecommendationPriority.HIGH)),
+                List.of(new RecommendationItem("Tempo Run", "15m moderate pace", RecommendationPriority.MEDIUM)),
+                List.of("Hydrate well"), null,
                 RecommendationStatus.COMPLETED, null, 929);
         when(service.getServiceRecommendation("activity-1", "user-1"))
                 .thenReturn(ApiResponse.success(response));
@@ -70,6 +75,12 @@ class RecommendationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.id").value("recommendation-1"))
+                .andExpect(jsonPath("$.data.improvements[0].area").value("Pacing"))
+                .andExpect(jsonPath("$.data.improvements[0].detail").value("Start easy"))
+                .andExpect(jsonPath("$.data.improvements[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.data.suggestions[0].area").value("Tempo Run"))
+                .andExpect(jsonPath("$.data.suggestions[0].detail").value("15m moderate pace"))
+                .andExpect(jsonPath("$.data.suggestions[0].priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.data.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.data.errorMessage").value(nullValue()))
                 .andExpect(jsonPath("$.data.tokenCount").value(929));

@@ -1,5 +1,6 @@
 package com.fitness.ai_service.application.dto;
 
+import com.fitness.ai_service.domain.models.RecommendationItem;
 import com.fitness.ai_service.domain.models.RecommendationStatus;
 
 import java.time.LocalDateTime;
@@ -10,8 +11,8 @@ public record GeneratedRecommendationResponse(
         String userId,
         String activityType,
         String recommendation,
-        List<String> improvements,
-        List<String> suggestions,
+        List<RecommendationItem> improvements,
+        List<RecommendationItem> suggestions,
         List<String> safety,
         LocalDateTime createdAt,
         Integer totalTokenCount,

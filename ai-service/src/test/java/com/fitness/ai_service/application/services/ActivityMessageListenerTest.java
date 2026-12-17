@@ -5,6 +5,8 @@ import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.application.mapper.RecommendationMapper;
 import com.fitness.ai_service.domain.models.Activity;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationItem;
+import com.fitness.ai_service.domain.models.RecommendationPriority;
 import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import com.fitness.common.api.ApiResponse;
@@ -43,10 +45,12 @@ class ActivityMessageListenerTest {
         LocalDateTime createdAt = LocalDateTime.of(2026, 10, 6, 12, 0);
         when(repository.findFirstByActivityIdOrderByCreatedAtDesc("activity-1"))
                 .thenReturn(Optional.empty());
+        RecommendationItem improvement = new RecommendationItem("Pacing", "Start slowly", RecommendationPriority.HIGH);
+        RecommendationItem suggestion = new RecommendationItem("Easy run", "Run 20 minutes", RecommendationPriority.MEDIUM);
         when(aiService.generateRecommendation(any(Activity.class))).thenReturn(
                 ApiResponse.success(new GeneratedRecommendationResponse(
                         "activity-1", "user-1", "RUNNING", "Keep a steady pace.",
-                        List.of("Start slowly"), List.of("Easy run"), List.of("Warm up"),
+                        List.of(improvement), List.of(suggestion), List.of("Warm up"),
                         createdAt, 929, RecommendationStatus.COMPLETED, null)));
         when(repository.save(any(Recommendation.class))).thenAnswer(invocation -> {
             Recommendation saved = invocation.getArgument(0);
@@ -77,8 +81,8 @@ class ActivityMessageListenerTest {
         assertThat(completed.getUserId()).isEqualTo("user-1");
         assertThat(completed.getActivityType()).isEqualTo("RUNNING");
         assertThat(completed.getRecommendation()).isEqualTo("Keep a steady pace.");
-        assertThat(completed.getImprovements()).containsExactly("Start slowly");
-        assertThat(completed.getSuggestions()).containsExactly("Easy run");
+        assertThat(completed.getImprovements()).containsExactly(improvement);
+        assertThat(completed.getSuggestions()).containsExactly(suggestion);
         assertThat(completed.getSafety()).containsExactly("Warm up");
         assertThat(completed.getCreatedAt()).isEqualTo(createdAt);
         assertThat(completed.getStatus()).isEqualTo(RecommendationStatus.COMPLETED);
@@ -145,8 +149,8 @@ class ActivityMessageListenerTest {
                         new GeneratedRecommendationResponse(
                                 "activity-bad-json", "user-1", "RUNNING",
                                 "No specific recommendations available.",
-                                List.of("Continue with your current routine."),
-                                List.of("Consider consulting a fitness professional."),
+                                List.of(new RecommendationItem("Routine", "Continue with your current routine.", RecommendationPriority.LOW)),
+                                List.of(new RecommendationItem("Guidance", "Consider consulting a fitness professional.", RecommendationPriority.LOW)),
                                 List.of("Always warm up before exercising and stay hydrated."),
                                 createdAt, 15, RecommendationStatus.FAILED, "Invalid JSON")));
 
@@ -229,7 +233,9 @@ class ActivityMessageListenerTest {
         when(aiService.generateRecommendation(any(Activity.class))).thenReturn(
                 ApiResponse.success(new GeneratedRecommendationResponse(
                         "activity-1", "user-1", "RUNNING", "Steady run.",
-                        List.of("Pacing"), List.of("Intervals"), List.of("Hydrate"),
+                        List.of(new RecommendationItem("Pacing", "Keep steady cadence", RecommendationPriority.MEDIUM)),
+                        List.of(new RecommendationItem("Intervals", "4x400m repeats", RecommendationPriority.HIGH)),
+                        List.of("Hydrate"),
                         LocalDateTime.of(2026, 10, 6, 12, 0), 929, RecommendationStatus.COMPLETED, null)));
 
         Activity activity = new Activity();
@@ -348,7 +354,9 @@ class ActivityMessageListenerTest {
         when(aiService.generateRecommendation(any(Activity.class))).thenReturn(
                 ApiResponse.success(new GeneratedRecommendationResponse(
                         "activity-1", "user-1", "RUNNING", "Keep a steady pace.",
-                        List.of("Start slowly"), List.of("Easy run"), List.of("Warm up"),
+                        List.of(new RecommendationItem("Pacing", "Start slowly", RecommendationPriority.HIGH)),
+                        List.of(new RecommendationItem("Easy run", "Run 20 minutes", RecommendationPriority.MEDIUM)),
+                        List.of("Warm up"),
                         LocalDateTime.of(2026, 10, 6, 12, 0), 500,
                         RecommendationStatus.COMPLETED, null)));
         when(repository.save(any(Recommendation.class))).thenAnswer(invocation -> {

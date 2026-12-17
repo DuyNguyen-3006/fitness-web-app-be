@@ -7,6 +7,8 @@ import com.fitness.ai_service.application.dto.GeminiGenerationResult;
 import com.fitness.ai_service.application.dto.GeneratedRecommendationResponse;
 import com.fitness.ai_service.domain.models.Activity;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationItem;
+import com.fitness.ai_service.domain.models.RecommendationPriority;
 import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.common.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ActivityAiService {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     private final GeminiService geminiService;
 
     public ApiResponse<GeneratedRecommendationResponse> generateRecommendation(Activity activity) {
@@ -35,14 +39,13 @@ public class ActivityAiService {
     private ApiResponse<GeneratedRecommendationResponse> processAiResponse(
             Activity activity, GeminiGenerationResult response) {
         try {
-            ObjectMapper objectMapper = new ObjectMapper();
             String jsonContent = response == null || response.text() == null ? "" : response.text().strip();
             if (jsonContent.startsWith("```")) {
                 jsonContent = jsonContent.replaceFirst("(?i)^```(?:json)?\\s*", "")
                         .replaceFirst("\\s*```$", "")
                         .strip();
             }
-            JsonNode recommendation = objectMapper.readTree(jsonContent);
+            JsonNode recommendation = OBJECT_MAPPER.readTree(jsonContent);
             if (recommendation == null || !recommendation.isObject()) {
                 throw new IllegalArgumentException("Gemini recommendation must be a JSON object");
             }
@@ -61,8 +64,8 @@ public class ActivityAiService {
                 throw new IllegalArgumentException("Gemini recommendation analysis must not be empty");
             }
 
-            List<String> improvements = extractImprovements(recommendation.path("improvements"));
-            List<String> suggestions = extractSuggestions(recommendation.path("suggestions"));
+            List<RecommendationItem> improvements = extractImprovements(recommendation.path("improvements"));
+            List<RecommendationItem> suggestions = extractSuggestions(recommendation.path("suggestions"));
             List<String> safety = extractSafetyTips(recommendation.path("safety"));
 
             Recommendation result = Recommendation.builder()
@@ -96,8 +99,10 @@ public class ActivityAiService {
                 .userId(activity.getUserId())
                 .activityType(activity.getType())
                 .recommendation("No specific recommendations available.")
-                .improvements(Collections.singletonList("Continue with your current routine."))
-                .suggestions(Collections.singletonList("Consider consulting a fitness professional."))
+                .improvements(List.of(new RecommendationItem(
+                        "Routine", "Continue with your current routine.", RecommendationPriority.LOW)))
+                .suggestions(List.of(new RecommendationItem(
+                        "Guidance", "Consider consulting a fitness professional.", RecommendationPriority.LOW)))
                 .safety(Collections.singletonList("Always warm up before exercising and stay hydrated."))
                 .createdAt(LocalDateTime.now())
                 .build();
@@ -142,40 +147,84 @@ public class ActivityAiService {
 
     private List<String> extractSafetyTips(JsonNode safetyNode) {
         List<String> safetyList = new ArrayList<>();
-        if (safetyNode.isArray()) {
+        if (safetyNode != null && safetyNode.isArray()) {
             safetyNode.forEach(item -> {
-                safetyList.add(item.asText());
+                String text = item.asText("").trim();
+                if (!text.isEmpty()) {
+                    safetyList.add(text);
+                }
             });
-
         }
         return safetyList.isEmpty() ?
                 Collections.singletonList("Follow general safety guidelines.") : safetyList;
     }
 
-    private List<String> extractSuggestions(JsonNode suggestions) {
-        List<String> suggestionList = new ArrayList<>();
-        if (suggestions != null && suggestions.isArray()) {
-            suggestions.forEach(suggestionNode -> {
-                String workout = suggestionNode.path("workout").asText();
-                String description = suggestionNode.path("description").asText();
-                suggestionList.add(String.format("Workout: %s, Description: %s", workout, description));
-            });
-        }
-        return suggestionList.isEmpty() ?
-                Collections.singletonList("No specific suggestions provided.") : suggestionList;
+    private List<RecommendationItem> extractSuggestions(JsonNode suggestionsNode) {
+        List<RecommendationItem> items = extractStructuredItems(
+                suggestionsNode,
+                new String[] {"area", "workout", "title", "name"},
+                new String[] {"detail", "description", "recommendation", "advice"},
+                "Next Workout");
+        return items.isEmpty()
+                ? List.of(new RecommendationItem(
+                        "Next Workout", "No specific suggestions provided.", RecommendationPriority.LOW))
+                : items;
     }
 
-    private List<String> extractImprovements(JsonNode improvementsNode) {
-        List<String> improvementList = new ArrayList<>();
-        if (improvementsNode != null && improvementsNode.isArray()) {
-            improvementsNode.forEach(improvementNode -> {
-                String area = improvementNode.path("area").asText();
-                String detail = improvementNode.path("recommendation").asText(null);
-                improvementList.add(String.format("Area: %s, Recommendation: %s", area, detail));
-            });
+    private List<RecommendationItem> extractImprovements(JsonNode improvementsNode) {
+        List<RecommendationItem> items = extractStructuredItems(
+                improvementsNode,
+                new String[] {"area", "category", "title", "topic"},
+                new String[] {"detail", "recommendation", "description", "advice"},
+                "General");
+        return items.isEmpty()
+                ? List.of(new RecommendationItem(
+                        "General", "No specific improvements provided.", RecommendationPriority.LOW))
+                : items;
+    }
+
+    private List<RecommendationItem> extractStructuredItems(
+            JsonNode arrayNode, String[] areaKeys, String[] detailKeys, String defaultArea) {
+        List<RecommendationItem> items = new ArrayList<>();
+        if (arrayNode == null || !arrayNode.isArray()) {
+            return items;
+        }
+        for (JsonNode itemNode : arrayNode) {
+            if (itemNode == null || itemNode.isNull()) {
+                continue;
             }
-        return improvementList.isEmpty() ?
-                Collections.singletonList("No specific improvements provided.") : improvementList;
+            if (itemNode.isObject()) {
+                String area = firstNonBlankText(itemNode, areaKeys);
+                String detail = firstNonBlankText(itemNode, detailKeys);
+                if (area == null && detail == null) {
+                    continue;
+                }
+                String resolvedArea = area != null ? area : defaultArea;
+                String resolvedDetail = detail != null ? detail : resolvedArea;
+                RecommendationPriority priority = RecommendationPriority.fromString(
+                        firstNonBlankText(itemNode, "priority"));
+                items.add(new RecommendationItem(resolvedArea, resolvedDetail, priority));
+            } else if (itemNode.isTextual()) {
+                String text = itemNode.asText("").trim();
+                if (!text.isEmpty()) {
+                    items.add(RecommendationItem.fromLegacyString(text, defaultArea));
+                }
+            }
+        }
+        return items;
+    }
+
+    private static String firstNonBlankText(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode child = node.path(key);
+            if (!child.isMissingNode() && !child.isNull()) {
+                String value = child.asText("").trim();
+                if (!value.isEmpty()) {
+                    return value;
+                }
+            }
+        }
+        return null;
     }
 
     private void addAnalysisSection(StringBuilder fullAnalysis, JsonNode analysisNode, String key, String prefix) {
@@ -204,13 +253,15 @@ public class ActivityAiService {
                   "improvements": [
                     {
                       "area": "Area name",
-                      "recommendation": "Detailed recommendation"
+                      "detail": "Detailed improvement recommendation",
+                      "priority": "HIGH"
                     }
                   ],
                   "suggestions": [
                     {
-                      "workout": "Workout name",
-                      "description": "Detailed workout description"
+                      "area": "Workout name or focus area",
+                      "detail": "Detailed next workout suggestion",
+                      "priority": "MEDIUM"
                     }
                   ],
                   "safety": [
@@ -226,6 +277,7 @@ public class ActivityAiService {
                 Additional Metrics: %s
 
                 Provide detailed analysis focusing on performance, improvements, next workouts, and safety.
+                Use priority values HIGH, MEDIUM, or LOW for each improvement and suggestion.
                 Ensure the response follows the EXACT JSON format shown above.
                 """,
                 activity.getType(),

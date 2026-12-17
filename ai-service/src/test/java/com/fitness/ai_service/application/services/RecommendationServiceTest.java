@@ -3,6 +3,8 @@ package com.fitness.ai_service.application.services;
 import com.fitness.ai_service.application.exceptions.RecommendationAccessDeniedException;
 import com.fitness.ai_service.application.exceptions.RecommendationNotFoundException;
 import com.fitness.ai_service.domain.models.Recommendation;
+import com.fitness.ai_service.domain.models.RecommendationItem;
+import com.fitness.ai_service.domain.models.RecommendationPriority;
 import com.fitness.ai_service.domain.models.RecommendationStatus;
 import com.fitness.ai_service.infrastructure.repositories.RecommendationRepository;
 import org.junit.jupiter.api.Test;
@@ -21,11 +23,15 @@ class RecommendationServiceTest {
     void userRecommendationsAreMappedAndEmptyHistorySucceeds() {
         RecommendationRepository repository = mock(RecommendationRepository.class);
         RecommendationService service = new RecommendationService(repository);
+        RecommendationItem improvement = new RecommendationItem("Pacing", "Keep steady splits", RecommendationPriority.HIGH);
+        RecommendationItem suggestion = new RecommendationItem("Recovery Run", "20m easy jog", RecommendationPriority.LOW);
         Recommendation recommendation = Recommendation.builder()
                 .id("recommendation-1")
                 .userId("user-1")
                 .activityId("activity-1")
                 .recommendation("Keep a steady pace")
+                .improvements(List.of(improvement))
+                .suggestions(List.of(suggestion))
                 .status(RecommendationStatus.COMPLETED)
                 .errorMessage(null)
                 .tokenCount(420)
@@ -40,6 +46,8 @@ class RecommendationServiceTest {
         assertThat(found.data()).hasSize(1);
         assertThat(found.data().getFirst().activityId()).isEqualTo("activity-1");
         assertThat(found.data().getFirst().recommendation()).isEqualTo("Keep a steady pace");
+        assertThat(found.data().getFirst().improvements()).containsExactly(improvement);
+        assertThat(found.data().getFirst().suggestions()).containsExactly(suggestion);
         assertThat(found.data().getFirst().status()).isEqualTo(RecommendationStatus.COMPLETED);
         assertThat(found.data().getFirst().errorMessage()).isNull();
         assertThat(found.data().getFirst().tokenCount()).isEqualTo(420);
